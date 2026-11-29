@@ -15,6 +15,8 @@ client = OpenAI(
     api_key=api_key
 )
 
+MODEL = "gpt-4o-mini"
+
 SYSTEM_PROMPT = """
 You are an expert career strategist and career coach.
 
@@ -26,13 +28,42 @@ Focus on helping users identify:
 
 Provide concise, actionable recommendations.
 """
-def extract_current_role(text):
+
+# Shared voice rules: speak directly to the user, never about them.
+VOICE_RULES = """- Use 'you' and 'your'
+- Never use the candidate's name
+- Never refer to the user in third person"""
+
+
+def _ask(prompt, max_tokens, temperature=None, use_system_prompt=True):
+    """Send one prompt to the model and return the reply text.
+
+    temperature=None leaves it at the API default.
+    """
+    messages = []
+
+    if use_system_prompt:
+        messages.append({"role": "system", "content": SYSTEM_PROMPT})
+
+    messages.append({"role": "user", "content": prompt})
+
+    options = {"max_tokens": max_tokens}
+
+    if temperature is not None:
+        options["temperature"] = temperature
+
     response = client.chat.completions.create(
-        model="gpt-4o-mini",
-        messages=[
-            {
-                "role": "user",
-                "content": f"""Analyze the resume and identify the candidate's most recent or current job title.
+        model=MODEL,
+        messages=messages,
+        **options
+    )
+
+    return response.choices[0].message.content
+
+
+def extract_current_role(text):
+    return _ask(
+        f"""Analyze the resume and identify the candidate's most recent or current job title.
 
 Rules:
 - Return only one title.
@@ -44,63 +75,35 @@ Rules:
 
 Resume:
 {text}
-"""
-            }
-        ],
+""",
         max_tokens=100,
-        temperature=0
+        temperature=0,
+        use_system_prompt=False
     )
-
-    return response.choices[0].message.content
-
 
 
 def generate_summary(text):
-
-    response = client.chat.completions.create(
-        model="gpt-4o-mini",
-        messages=[
-            {
-                "role": "system",
-                "content": SYSTEM_PROMPT
-            },
-            {
-                "role": "user",
-                "content": f"""
-Analyse this resume. 
+    return _ask(
+        f"""
+Analyse this resume.
 Requirements:
-- Use 'you' and 'your'
-- Never use the candidate's name
-- Never refer to the user in third person
+{VOICE_RULES}
 - Write like a career coach speaking directly to the user
 - Highlight strengths, experience, achievements and growth opportunities
 
 Resume:
 
 {text}
-"""
-            }
-        ],
+""",
         max_tokens=800,
         temperature=0.3
     )
 
-    return response.choices[0].message.content
-
 
 def generate_improvements(text):
-
-    response = client.chat.completions.create(
-        model="gpt-4o-mini",
-        messages=[
-            {
-                "role": "system",
-                "content": SYSTEM_PROMPT
-            },
-            {
-                "role": "user",
-                "content": f"""
-                Review this resume.
+    return _ask(
+        f"""
+Review this resume.
 
 Provide EXACTLY these sections:
 
@@ -120,36 +123,21 @@ Rules:
 - ATS opportunities must be role-specific
 - Do not recommend skills or terms already strongly represented in the resume
 - Be concise
-- Use 'you' and 'your'
-- Never use the candidate's name
-- Never refer to the user in third person
+{VOICE_RULES}
 
 Resume:
 
 {text}
-                """
-            }
-        ],
+""",
         max_tokens=800,
         temperature=0.3
     )
 
-    return response.choices[0].message.content
-
 
 def generate_resume_score(text):
-
-    response = client.chat.completions.create(
-        model="gpt-4o-mini",
-        messages=[
-            {
-                "role": "system",
-                "content": SYSTEM_PROMPT
-            },
-            {
-                "role": "user",
-                "content": f"""
-                Review this resume.
+    return _ask(
+        f"""
+Review this resume.
 
 Return ONLY a resume score.
 
@@ -160,33 +148,18 @@ No explanation.
 No recommendations.
 No extra text.
 
-                Resume:
+Resume:
 
-                {text}
-                """
-            }
-        ],
+{text}
+""",
         max_tokens=300
     )
 
-    return response.choices[0].message.content
-
-
-
 
 def generate_skills_to_develop(text):
-
-    response = client.chat.completions.create(
-        model="gpt-4o-mini",
-        messages=[
-            {
-                "role": "system",
-                "content": SYSTEM_PROMPT
-            },
-            {
-                "role": "user",
-                "content": f"""
-                Analyze this resume.
+    return _ask(
+        f"""
+Analyze this resume.
 
 Return ONLY:
 
@@ -205,34 +178,16 @@ Rules:
 Resume:
 
 {text}
-                """
-            }
-        ],
+""",
         max_tokens=800,
         temperature=0.3
     )
 
-    return response.choices[0].message.content
-
-
-
-
-
-
 
 def generate_recommended_certifications(text):
-
-    response = client.chat.completions.create(
-        model="gpt-4o-mini",
-        messages=[
-            {
-                "role": "system",
-                "content": SYSTEM_PROMPT
-            },
-            {
-                "role": "user",
-                "content": f"""
-                Based on this resume, Return ONLY certification recommendations.
+    return _ask(
+        f"""
+Based on this resume, Return ONLY certification recommendations.
 
 Rules:
 - Recommend exactly 2 certifications.
@@ -257,27 +212,14 @@ Certified Information Security Manager (CISM)
 Resume:
 
 {text}
-                """
-            }
-        ],
+""",
         max_tokens=200
     )
 
-    return response.choices[0].message.content
-
 
 def generate_next_career_move(text):
-
-    response = client.chat.completions.create(
-        model="gpt-4o-mini",
-        messages=[
-            {
-                "role": "system",
-                "content": SYSTEM_PROMPT
-            },
-            {
-                "role": "user",
-                "content": f"""
+    return _ask(
+        f"""
 Analyze this resume.
 
 Return ONLY:
@@ -302,14 +244,7 @@ Rules:
 Resume:
 
 {text}
-"""
-            }
-        ],
+""",
         max_tokens=100,
         temperature=0.3
     )
-
-    return response.choices[0].message.content
-
-
-

@@ -191,22 +191,24 @@ if uploaded_file:
             for state in selected_states
         ]
 
+        # States with no BLS data (or no cost-of-living index) get None.
         roi_values = [
             get_roi_salary(data["state_compensation"], state)
+            if data else None
             for state, data in zip(selected_states, market_data)
         ]
 
-        available_market_data = [
-            data for data in market_data if data
-        ]
+        roi_ranking = sorted(
+            (
+                (state, roi)
+                for state, roi in zip(selected_states, roi_values)
+                if roi is not None
+            ),
+            key=lambda x: x[1],
+            reverse=True
+        )
 
-        if len(available_market_data) >= 2:
-
-            roi_ranking = sorted(
-                zip(selected_states, roi_values),
-                key=lambda x: x[1],
-                reverse=True
-            )
+        if len(roi_ranking) >= 2:
 
             medal_icons = {1: "🥇", 2: "🥈", 3: "🥉"}
 
@@ -232,7 +234,7 @@ if uploaded_file:
                         f"### {medals.get(state, '')} {state}"
                     )
 
-                    if data:
+                    if data and roi is not None:
                         st.metric(
                             "💰 Real Income",
                             f"${roi:,}"
@@ -241,6 +243,8 @@ if uploaded_file:
                         st.caption(
                             f"Annual Wage: ${data['state_compensation']:,}"
                         )
+                    else:
+                        st.caption("No wage data for this role in this state.")
 
             st.divider()
 
