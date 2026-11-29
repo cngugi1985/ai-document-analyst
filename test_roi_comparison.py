@@ -1,5 +1,5 @@
 from cost_of_living import get_cost_of_living
-from adjusted_compensation import get_adjusted_salary
+from cost_of_living import get_adjusted_salary
 
 states = {
     "California": 124600,

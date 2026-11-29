@@ -1,4 +1,4 @@
-from occupation_matcher import (
+from wages import (
     find_matching_occupation
 )
 

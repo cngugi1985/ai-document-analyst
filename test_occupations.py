@@ -1,4 +1,4 @@
-from bls_occupations import get_all_occupations
+from wages import get_all_occupations
 
 occupations = get_all_occupations()
 

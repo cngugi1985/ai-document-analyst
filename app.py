@@ -1,5 +1,5 @@
-from bls_service import get_compensation_intelligence
-from roi_service import get_roi_salary
+from wages import get_compensation_intelligence
+from cost_of_living import get_roi_salary
 from states import US_STATES
 
 import re
