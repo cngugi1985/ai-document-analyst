@@ -1,4 +1,4 @@
-from bls_service import get_compensation_intelligence
+from wages import get_compensation_intelligence
 
 result = get_compensation_intelligence(
     "Staff Engineer",

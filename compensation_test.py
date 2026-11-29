@@ -1,5 +1,5 @@
 from ai_service import extract_current_role
-from bls_service import get_compensation_intelligence
+from wages import get_compensation_intelligence
 
 sample_text = """
 Operations Manager

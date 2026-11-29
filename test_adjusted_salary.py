@@ -1,4 +1,4 @@
-from adjusted_compensation import (
+from cost_of_living import (
     get_adjusted_salary
 )
 

@@ -1,4 +1,4 @@
-from roi_service import get_roi_salary
+from cost_of_living import get_roi_salary
 
 print(
     get_roi_salary(
