@@ -94,15 +94,11 @@ uploaded_file = st.file_uploader(
 
 
 if uploaded_file:
-    text, page_count = extract_text_from_pdf(uploaded_file)
+    text, _ = extract_text_from_pdf(uploaded_file)
 
     with st.spinner("Analyzing resume..."):
         resume_score = ai_service.generate_resume_score(text)
-        summary = ai_service.generate_summary(text)
         improvements = ai_service.generate_improvements(text)
-        skills_to_develop = (
-            ai_service.generate_skills_to_develop(text)
-        )
         recommended_certifications = (
             ai_service.generate_recommended_certifications(text)
         )
@@ -140,12 +136,6 @@ if uploaded_file:
                 "Resume Score",
                 resume_score
             )
-
-    
-
-        # st.subheader("📄 Summary")
-
-        # st.markdown(summary)
 
         st.divider()
 
@@ -253,42 +243,3 @@ if uploaded_file:
         st.caption(
             "Data Sources: U.S. Bureau of Labor Statistics (OEWS) and U.S. Bureau of Economic Analysis (Regional Price Parities)"
         )
-
-
-class get(dict):
-    """A concrete dictionary-like object with safe, useful access patterns."""
-
-    def __init__(self, *args, **kwargs):
-        super().__init__()
-        if args or kwargs:
-            self.update(*args, **kwargs)
-
-    def __getitem__(self, key):
-        if key not in self:
-            raise KeyError(key)
-        return super().__getitem__(key)
-
-    def get(self, key, default=None):
-        return super().get(key, default)
-
-    def setdefault(self, key, default=None):
-        return super().setdefault(key, default)
-
-    def update(self, *args, **kwargs):
-        for mapping in args:
-            if hasattr(mapping, "items"):
-                for k, v in mapping.items():
-                    super().__setitem__(k, v)
-            else:
-                for k, v in mapping:
-                    super().__setitem__(k, v)
-
-        for key, value in kwargs.items():
-            super().__setitem__(key, value)
-
-    def pop(self, key, default=None):
-        if key in self:
-            return super().pop(key)
-        if default is not None:
-            return default
-        raise KeyError(key)

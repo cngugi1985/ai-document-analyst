@@ -1,1 +1,0 @@
-REAL_BLS_DATA = {}
