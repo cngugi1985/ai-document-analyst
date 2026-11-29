@@ -29,11 +29,6 @@ Focus on helping users identify:
 Provide concise, actionable recommendations.
 """
 
-# Shared voice rules: speak directly to the user, never about them.
-VOICE_RULES = """- Use 'you' and 'your'
-- Never use the candidate's name
-- Never refer to the user in third person"""
-
 
 def _ask(prompt, max_tokens, temperature=None, use_system_prompt=True):
     """Send one prompt to the model and return the reply text.
@@ -82,24 +77,6 @@ Resume:
     )
 
 
-def generate_summary(text):
-    return _ask(
-        f"""
-Analyse this resume.
-Requirements:
-{VOICE_RULES}
-- Write like a career coach speaking directly to the user
-- Highlight strengths, experience, achievements and growth opportunities
-
-Resume:
-
-{text}
-""",
-        max_tokens=800,
-        temperature=0.3
-    )
-
-
 def generate_improvements(text):
     return _ask(
         f"""
@@ -123,7 +100,9 @@ Rules:
 - ATS opportunities must be role-specific
 - Do not recommend skills or terms already strongly represented in the resume
 - Be concise
-{VOICE_RULES}
+- Use 'you' and 'your'
+- Never use the candidate's name
+- Never refer to the user in third person
 
 Resume:
 
@@ -153,34 +132,6 @@ Resume:
 {text}
 """,
         max_tokens=300
-    )
-
-
-def generate_skills_to_develop(text):
-    return _ask(
-        f"""
-Analyze this resume.
-
-Return ONLY:
-
-Top Skills To Add
-
-Rules:
-- Maximum 3 bullet points
-- One line per bullet
-- No current strengths
-- No explanations
-- No action steps
-- No introductions
-- No conclusions
-- Maximum 50 words total
-
-Resume:
-
-{text}
-""",
-        max_tokens=800,
-        temperature=0.3
     )
 
 
@@ -214,37 +165,4 @@ Resume:
 {text}
 """,
         max_tokens=200
-    )
-
-
-def generate_next_career_move(text):
-    return _ask(
-        f"""
-Analyze this resume.
-
-Return ONLY:
-
-Next Best Move:
-[role]
-
-Actions:
-• action 1
-• action 2
-• action 3
-
-Rules:
-- Recommend only ONE role
-- Maximum 3 actions
-- No explanations
-- No introductions
-- No conclusions
-- No extra commentary
-- Maximum 30 words total
-
-Resume:
-
-{text}
-""",
-        max_tokens=100,
-        temperature=0.3
     )
