@@ -2,6 +2,10 @@ from bls_service import get_compensation_intelligence
 from roi_service import get_roi_salary
 from states import US_STATES
 
+import re
+
+import altair as alt
+import pandas as pd
 import streamlit as st
 
 import ai_service
@@ -9,6 +13,61 @@ import ai_service
 
 
 from pdf_processor import extract_text_from_pdf
+
+
+def parse_score(score_text):
+    """Turn the AI's score text (e.g. "7/10") into a number from 0 to 10."""
+    match = re.search(r"(\d+(?:\.\d+)?)\s*/\s*10", score_text or "")
+
+    if not match:
+        return None
+
+    return min(max(float(match.group(1)), 0), 10)
+
+
+def resume_score_chart(score):
+    """Donut chart: the filled slice is the score, the rest is the gap to 10."""
+    data = pd.DataFrame({
+        "part": ["Score", "Room to improve"],
+        "value": [score, 10 - score],
+    })
+
+    ring = alt.Chart(data).mark_arc(
+        innerRadius=70,
+        outerRadius=100,
+        cornerRadius=4,
+        padAngle=0.02
+    ).encode(
+        theta=alt.Theta("value:Q", stack=True),
+        color=alt.Color(
+            "part:N",
+            scale=alt.Scale(
+                domain=["Score", "Room to improve"],
+                range=["#257de0", "#c9dcf3"]
+            ),
+            legend=None
+        ),
+        order=alt.Order("order:Q"),
+        tooltip=[
+            alt.Tooltip("part:N", title=""),
+            alt.Tooltip("value:Q", title="Points", format=".1f")
+        ]
+    ).transform_calculate(
+        order="datum.part == 'Score' ? 0 : 1"
+    )
+
+    label = alt.Chart(
+        pd.DataFrame({"text": [f"{score:g}/10"]})
+    ).mark_text(
+        fontSize=32,
+        fontWeight="bold"
+    ).encode(text="text:N")
+
+    return (ring + label).properties(
+        width=220,
+        height=220,
+        title="Resume Score"
+    )
 st.set_page_config(
     page_title="CareerIQ",
     layout="wide"
@@ -69,10 +128,18 @@ if uploaded_file:
 
     with dashboard_tab:
 
-        st.metric(
-            "Resume Score",
-            resume_score
-        )
+        score = parse_score(resume_score)
+
+        if score is not None:
+            st.altair_chart(
+                resume_score_chart(score),
+                use_container_width=False
+            )
+        else:
+            st.metric(
+                "Resume Score",
+                resume_score
+            )
 
     
 
