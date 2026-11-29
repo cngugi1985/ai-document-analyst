@@ -129,7 +129,7 @@ if uploaded_file:
         if score is not None:
             st.altair_chart(
                 resume_score_chart(score),
-                use_container_width=False
+                width="content"
             )
         else:
             st.metric(
