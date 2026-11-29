@@ -22,8 +22,6 @@ OCCUPATION_MAPPING = {
 
     "Operations Manager": "General and Operations Managers",
 
-    "Quality Manager": "Industrial Production Managers",
-
     "Business Analyst": "Management Analysts",
 
     "Supply Chain Manager": "Logisticians",

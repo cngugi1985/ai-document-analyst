@@ -54,8 +54,7 @@ if uploaded_file:
         cert.strip()
         for cert in recommended_certifications.splitlines()
         if cert.strip()
-    ]
-    recommended_certifications = "\n".join(certifications[:2])
+    ][:2]
 
     market_tab, dashboard_tab, cert_tab = st.tabs(
     [
@@ -95,13 +94,7 @@ if uploaded_file:
 
         st.subheader("🎓 Recommended Certifications")
 
-        certifications = [
-            cert.strip()
-            for cert in recommended_certifications.splitlines()
-            if cert.strip()
-        ]
-
-        for cert in certifications[:2]:
+        for cert in certifications:
             st.markdown(f"• {cert}")
 
             # =========================
@@ -112,167 +105,75 @@ if uploaded_file:
 
         st.subheader("📈 Market Intelligence")
 
-        col1, col2, col3 = st.columns(3)
+        default_state_indexes = [4, 43, 29]
 
-        with col1:
-            state_1 = st.selectbox(
-                "State 1",
-                US_STATES,
-                index=4
-            )
+        selected_states = []
 
-        with col2:
-            state_2 = st.selectbox(
-                "State 2",
-                US_STATES,
-                index=43
-            )
+        for i, column in enumerate(st.columns(3)):
+            with column:
+                selected_states.append(
+                    st.selectbox(
+                        f"State {i + 1}",
+                        US_STATES,
+                        index=default_state_indexes[i]
+                    )
+                )
 
-        with col3:
-            state_3 = st.selectbox(
-                "State 3",
-                US_STATES,
-                index=29
-            )
+        market_data = [
+            get_compensation_intelligence(current_role, state)
+            for state in selected_states
+        ]
 
-        market_data_1 = get_compensation_intelligence(
-            current_role,
-            state_1
-        )
-
-        
-        market_data_2 = get_compensation_intelligence(
-            current_role,
-            state_2
-        )
-
-        market_data_3 = get_compensation_intelligence(
-            current_role,
-            state_3
-        )
-
-        roi_1 = get_roi_salary(
-            market_data_1["state_compensation"],
-            state_1
-        )
-
-        roi_2 = get_roi_salary(
-            market_data_2["state_compensation"],
-            state_2
-        )
-
-        roi_3 = get_roi_salary(
-            market_data_3["state_compensation"],
-            state_3
-        )
-
-        available_market_data = [
-            (state_1, market_data_1),
-            (state_2, market_data_2),
-            (state_3, market_data_3)
+        roi_values = [
+            get_roi_salary(data["state_compensation"], state)
+            for state, data in zip(selected_states, market_data)
         ]
 
         available_market_data = [
-            item
-            for item in available_market_data
-            if item[1]
+            data for data in market_data if data
         ]
 
         if len(available_market_data) >= 2:
 
-            highest = max(
-                available_market_data,
-                key=lambda x: x[1]["state_compensation"]
-            )
-
-            lowest = min(
-                available_market_data,
-                key=lambda x: x[1]["state_compensation"]
-            )
-
-            gap = (
-                highest[1]["state_compensation"]
-                - lowest[1]["state_compensation"]
-            )
-
-            roi_ranking = [
-                (state_1, roi_1, market_data_1),
-                (state_2, roi_2, market_data_2),
-                (state_3, roi_3, market_data_3)
-            ]
-
             roi_ranking = sorted(
-                roi_ranking,
+                zip(selected_states, roi_values),
                 key=lambda x: x[1],
                 reverse=True
             )
 
-            medals = {}
+            medal_icons = {1: "🥇", 2: "🥈", 3: "🥉"}
 
-            for i, (state, roi, data) in enumerate(
-                roi_ranking,
-                start=1
-            ):
-                medals[state] = {
-                    1: "🥇",
-                    2: "🥈",
-                    3: "🥉"
-                }.get(i, "")
+            medals = {
+                state: medal_icons.get(rank, "")
+                for rank, (state, roi) in enumerate(roi_ranking, start=1)
+            }
 
-            best_state = roi_ranking[0][0]
-            best_roi = roi_ranking[0][1]
+            best_state, best_roi = roi_ranking[0]
 
             st.success(
                 f"🏆 Best Value: {best_state} delivers the strongest purchasing power at ${best_roi:,} after cost-of-living adjustment."
-        )
+            )
 
-            comparison_col1, comparison_col2, comparison_col3 = st.columns(3)
-
-            with comparison_col1:
-                st.markdown(
-                    f"### {medals.get(state_1, '')} {state_1}"
-                )
-
-                if market_data_1:
-                    st.metric(
-                        "💰 Real Income",
-                        f"${roi_1:,}"
+            for column, state, data, roi in zip(
+                st.columns(3),
+                selected_states,
+                market_data,
+                roi_values
+            ):
+                with column:
+                    st.markdown(
+                        f"### {medals.get(state, '')} {state}"
                     )
 
-                    st.caption(
-                        f"Annual Wage: ${market_data_1['state_compensation']:,}"
-                    )
+                    if data:
+                        st.metric(
+                            "💰 Real Income",
+                            f"${roi:,}"
+                        )
 
-            with comparison_col2:
-                st.markdown(
-                    f"### {medals.get(state_2, '')} {state_2}"
-                )
-
-                if market_data_2:
-                    st.metric(
-                        "💰 Real Income",
-                        f"${roi_2:,}"
-                    )
-
-                    st.caption(
-                        f"Annual Wage: ${market_data_2['state_compensation']:,}"
-                    )
-
-            with comparison_col3:
-                st.markdown(
-                    f"### {medals.get(state_3, '')} {state_3}"
-                )
-
-                if market_data_3:
-                    st.metric(
-                        "💰 Real Income",
-                        f"${roi_3:,}"
-                    )
-
-                    st.caption(
-                        f"Annual Wage: ${market_data_3['state_compensation']:,}"
-                    )
-
+                        st.caption(
+                            f"Annual Wage: ${data['state_compensation']:,}"
+                        )
 
             st.divider()
 
