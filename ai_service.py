@@ -93,23 +93,17 @@ def generate_improvements(text):
         f"""
 Review this resume.
 
-Provide EXACTLY these sections:
+Provide EXACTLY this section:
 
 Top 3 Improvement Suggestions
 
 - Exactly 3 items
 
-Top ATS Opportunities
-
-- Exactly 3 items
-- Only recommend ATS opportunities that are genuinely absent or underrepresented.
-
 Rules:
 
 - Focus only on high-impact recommendations
 - Avoid generic advice
-- ATS opportunities must be role-specific
-- Do not recommend skills or terms already strongly represented in the resume
+- Do not recommend adding more tools, frameworks or keywords
 - Be concise
 - Use 'you' and 'your'
 - Never use the candidate's name
