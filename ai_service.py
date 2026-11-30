@@ -1,3 +1,4 @@
+import json
 import os
 import streamlit as st
 
@@ -30,10 +31,17 @@ Provide concise, actionable recommendations.
 """
 
 
-def _ask(prompt, max_tokens, temperature=None, use_system_prompt=True):
+def _ask(
+    prompt,
+    max_tokens,
+    temperature=None,
+    use_system_prompt=True,
+    json_output=False
+):
     """Send one prompt to the model and return the reply text.
 
     temperature=None leaves it at the API default.
+    json_output=True makes the model return a JSON object.
     """
     messages = []
 
@@ -46,6 +54,9 @@ def _ask(prompt, max_tokens, temperature=None, use_system_prompt=True):
 
     if temperature is not None:
         options["temperature"] = temperature
+
+    if json_output:
+        options["response_format"] = {"type": "json_object"}
 
     response = client.chat.completions.create(
         model=MODEL,
@@ -113,26 +124,104 @@ Resume:
     )
 
 
+# Each criterion is scored 0-10 on its own; the overall score is their
+# average, worked out here rather than by the model.
+SCORE_CRITERIA = {
+    "impact": (
+        "Impact and metrics",
+        """- 9-10: Most bullets show concrete results with numbers (%, $, time, scale).
+- 6-8: Some quantified results; others describe duties only.
+- 3-5: Mostly duties; numbers are rare or vague.
+- 0-2: No results or outcomes shown."""
+    ),
+    "relevance": (
+        "Relevance and keywords",
+        """- 9-10: Skills, tools and terms clearly match the candidate's target role and are used in context.
+- 6-8: Most key terms for the role are present; a few important ones are missing.
+- 3-5: Generic wording; many role-specific terms are missing.
+- 0-2: Little connection to any clear target role."""
+    ),
+    "clarity": (
+        "Clarity",
+        """- 9-10: Concise, specific bullets starting with strong action verbs; easy to scan.
+- 6-8: Mostly clear, with some wordy or vague bullets.
+- 3-5: Often wordy, vague or hard to follow.
+- 0-2: Confusing or very hard to read."""
+    ),
+    "formatting": (
+        "Formatting",
+        """- 9-10: Consistent structure, standard section headings, consistent dates, ATS-friendly.
+- 6-8: Mostly consistent, with minor issues.
+- 3-5: Inconsistent layout, missing standard sections or hard-to-parse structure.
+- 0-2: Disorganized; key sections missing."""
+    ),
+    "leadership": (
+        "Leadership signals",
+        """- 9-10: Clear ownership: led teams or projects, mentored others, drove decisions.
+- 6-8: Some ownership or initiative shown.
+- 3-5: Little evidence beyond individual tasks.
+- 0-2: No leadership or ownership shown."""
+    ),
+}
+
+
 def generate_resume_score(text):
-    return _ask(
+    """Score the resume against a fixed rubric.
+
+    Returns {"overall": float, "criteria": [{"name", "score", "reason"}]},
+    or None if the model's reply can't be read.
+    """
+    rubric = "\n\n".join(
+        f'"{key}" - {name}:\n{levels}'
+        for key, (name, levels) in SCORE_CRITERIA.items()
+    )
+
+    reply = _ask(
         f"""
-Review this resume.
+Score this resume using the rubric below.
 
-Return ONLY a resume score.
+Score each criterion separately, from 0 to 10 (whole numbers only).
+Judge each criterion only on its own description.
+Base every score on evidence in the resume.
 
-Format:
-6/10
+Rubric:
 
-No explanation.
-No recommendations.
-No extra text.
+{rubric}
+
+Return a JSON object with exactly these keys: {", ".join(SCORE_CRITERIA)}.
+Each value is an object with:
+- "score": whole number from 0 to 10
+- "reason": one short sentence explaining the score, using 'you' and 'your'
 
 Resume:
 
 {text}
 """,
-        max_tokens=300
+        max_tokens=600,
+        temperature=0,
+        use_system_prompt=False,
+        json_output=True
     )
+
+    try:
+        data = json.loads(reply)
+        criteria = [
+            {
+                "name": name,
+                "score": min(max(int(data[key]["score"]), 0), 10),
+                "reason": str(data[key].get("reason", "")).strip(),
+            }
+            for key, (name, _) in SCORE_CRITERIA.items()
+        ]
+    except (TypeError, ValueError, KeyError, AttributeError):
+        return None
+
+    overall = round(
+        sum(c["score"] for c in criteria) / len(criteria),
+        1
+    )
+
+    return {"overall": overall, "criteria": criteria}
 
 
 def generate_recommended_certifications(text):

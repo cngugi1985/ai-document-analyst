@@ -2,8 +2,6 @@ from wages import get_compensation_intelligence
 from cost_of_living import get_roi_salary
 from states import US_STATES
 
-import re
-
 import altair as alt
 import pandas as pd
 import streamlit as st
@@ -13,16 +11,6 @@ import ai_service
 
 
 from pdf_processor import extract_text_from_pdf
-
-
-def parse_score(score_text):
-    """Turn the AI's score text (e.g. "7/10") into a number from 0 to 10."""
-    match = re.search(r"(\d+(?:\.\d+)?)\s*/\s*10", score_text or "")
-
-    if not match:
-        return None
-
-    return min(max(float(match.group(1)), 0), 10)
 
 
 def resume_score_chart(score):
@@ -124,18 +112,21 @@ if uploaded_file:
 
     with dashboard_tab:
 
-        score = parse_score(resume_score)
-
-        if score is not None:
+        if resume_score is not None:
             st.altair_chart(
-                resume_score_chart(score),
+                resume_score_chart(resume_score["overall"]),
                 width="content"
             )
+
+            st.subheader("📋 Score Breakdown")
+
+            for part in resume_score["criteria"]:
+                st.markdown(
+                    f"**{part['name']}: {part['score']}/10** — "
+                    f"{part['reason']}"
+                )
         else:
-            st.metric(
-                "Resume Score",
-                resume_score
-            )
+            st.warning("Couldn't score this resume. Please try again.")
 
         st.divider()
 
