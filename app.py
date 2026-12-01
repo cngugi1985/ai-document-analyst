@@ -1,5 +1,6 @@
 from wages import get_compensation_intelligence
 from cost_of_living import get_roi_salary
+from taxes import get_tax_breakdown
 from states import US_STATES
 
 import altair as alt
@@ -173,11 +174,18 @@ if uploaded_file:
             for state in selected_states
         ]
 
-        # States with no BLS data (or no cost-of-living index) get None.
-        roi_values = [
-            get_roi_salary(data["state_compensation"], state)
+        tax_breakdowns = [
+            get_tax_breakdown(data["state_compensation"], state)
             if data else None
             for state, data in zip(selected_states, market_data)
+        ]
+
+        # After-tax pay in national-average dollars. States with no BLS
+        # data (or no cost-of-living index) get None.
+        roi_values = [
+            get_roi_salary(taxes["take_home"], state)
+            if taxes else None
+            for state, taxes in zip(selected_states, tax_breakdowns)
         ]
 
         roi_ranking = sorted(
@@ -202,13 +210,14 @@ if uploaded_file:
             best_state, best_roi = roi_ranking[0]
 
             st.success(
-                f"🏆 Best Value: {best_state} delivers the strongest purchasing power at ${best_roi:,} after cost-of-living adjustment."
+                f"🏆 Best Value: {best_state} delivers the strongest purchasing power at ${best_roi:,} after taxes and cost-of-living adjustment."
             )
 
-            for column, state, data, roi in zip(
+            for column, state, data, taxes, roi in zip(
                 st.columns(3),
                 selected_states,
                 market_data,
+                tax_breakdowns,
                 roi_values
             ):
                 with column:
@@ -223,7 +232,11 @@ if uploaded_file:
                         )
 
                         st.caption(
-                            f"Annual Wage: ${data['state_compensation']:,}"
+                            f"Annual Wage: ${data['state_compensation']:,}  \n"
+                            f"Federal Income Tax: −${taxes['federal_income_tax']:,}  \n"
+                            f"Social Security & Medicare: −${taxes['payroll_tax']:,}  \n"
+                            f"State Income Tax: −${taxes['state_income_tax']:,}  \n"
+                            f"Take-Home Pay: ${taxes['take_home']:,}"
                         )
                     else:
                         st.caption("No wage data for this role in this state.")
@@ -233,5 +246,9 @@ if uploaded_file:
         st.write(current_role)
         
         st.caption(
-            "Data Sources: U.S. Bureau of Labor Statistics (OEWS) and U.S. Bureau of Economic Analysis (Regional Price Parities)"
+            "Data Sources: U.S. Bureau of Labor Statistics (OEWS), U.S. Bureau of Economic Analysis (Regional Price Parities), IRS and Tax Foundation (2026 tax rates)"
+        )
+
+        st.caption(
+            "Taxes are estimates for a single filer taking the standard deduction. Local income taxes are not included."
         )
