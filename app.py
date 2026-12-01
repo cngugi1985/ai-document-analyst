@@ -79,6 +79,7 @@ uploaded_file = st.file_uploader(
     "Upload Resume (PDF)",
     type=["pdf"]
 )
+st.caption("🔒 Your resume is analyzed by AI and never saved by this app.")
 
 
 if uploaded_file:
