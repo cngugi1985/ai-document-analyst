@@ -245,9 +245,9 @@ if uploaded_file:
 
                     if data and roi is not None:
                         st.metric(
-                            "📊 Market Range",
+                            f"📊 {data['range_label']}",
                             format_range(data["range_low"], data["range_high"]),
-                            help="Middle 50% of annual pay (25th to 75th percentile). "
+                            help=f"{data['range_description']} ({data['range_percentiles']}). "
                                  f"Source: {data['source']}, {data['occupation']}, {state}."
                         )
 
@@ -305,6 +305,9 @@ if uploaded_file:
                 high=share_data["range_high"],
                 occupation=share_data["occupation"],
                 source=share_data["source"],
+                label=share_data["range_label"],
+                description=f"{share_data['range_description']} "
+                            f"({share_data['range_percentiles']})",
                 resume_score=resume_score["overall"] if include_score else None
             )
 
@@ -319,9 +322,9 @@ if uploaded_file:
 
             st.text_input(
                 "Caption to post",
-                f"Market range for {current_role} in {share_state}: "
+                f"{share_data['range_label'].capitalize()} for {current_role} in {share_state}: "
                 f"{format_range(share_data['range_low'], share_data['range_high'])} "
-                f"(middle 50% of pay, {share_data['source']})."
+                f"({share_data['range_percentiles']} of pay, {share_data['source']})."
             )
 
             st.divider()

@@ -4,6 +4,7 @@ Wage data: resume job title -> BLS occupation -> median annual wage by state.
 Source: U.S. Bureau of Labor Statistics (OEWS), via wagedex-state-wages.csv.
 """
 
+import re
 from difflib import get_close_matches
 
 import pandas as pd
@@ -94,9 +95,26 @@ def get_real_compensation(occupation, state):
         "occupation": row["occ_title"],
         "state": row["state"],
         "median_wage": row["median_annual_wage"],
+        "pct10_wage": row["pct10_annual_wage"],
         "pct25_wage": row["pct25_annual_wage"],
         "pct75_wage": row["pct75_annual_wage"]
     }
+
+
+# Titles that signal an early-career role. "Associate" counts only when it
+# isn't part of a senior title like Associate Director or Associate Professor.
+ENTRY_LEVEL_PATTERN = re.compile(
+    r"\b(junior|jr\.?|entry[- ]level|intern|internship|trainee|"
+    r"apprentice|graduate|new grad)\b"
+    r"|\bassociate\b(?!\s+(director|vice president|vp|professor|dean|"
+    r"partner|principal|general counsel|chief))"
+    r"|\b(i|1)\s*$",
+    re.IGNORECASE
+)
+
+
+def is_entry_level(job_title):
+    return bool(ENTRY_LEVEL_PATTERN.search(job_title))
 
 
 def get_compensation_intelligence(job_title, state):
@@ -114,13 +132,31 @@ def get_compensation_intelligence(job_title, state):
     if not result:
         return None
 
+    # BLS has no pay-by-experience data, so early-career titles get the
+    # lower half of the occupation's pay (10th to 50th percentile) instead
+    # of the middle 50%.
+    if is_entry_level(job_title) and not pd.isna(result["pct10_wage"]):
+        range_low = result["pct10_wage"]
+        range_high = result["median_wage"]
+        range_label = "Entry-Level Range"
+        range_description = "Lower half of annual pay"
+        range_percentiles = "10th to 50th percentile"
+    else:
+        range_low = result["pct25_wage"]
+        range_high = result["pct75_wage"]
+        range_label = "Market Range"
+        range_description = "Middle 50% of annual pay"
+        range_percentiles = "25th to 75th percentile"
+
     return {
         "job_title": job_title,
         "occupation": occupation,
         "state": state,
         "state_compensation": int(result["median_wage"]),
-        # Middle 50% of pay: 25th to 75th percentile.
-        "range_low": int(result["pct25_wage"]),
-        "range_high": int(result["pct75_wage"]),
+        "range_low": int(range_low),
+        "range_high": int(range_high),
+        "range_label": range_label,
+        "range_description": range_description,
+        "range_percentiles": range_percentiles,
         "source": BLS_SOURCE
     }

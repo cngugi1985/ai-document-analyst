@@ -38,7 +38,10 @@ def _fit(draw, text, size, max_width):
     return _font(size)
 
 
-def make_share_card(role, state, low, high, occupation, source, resume_score=None):
+def make_share_card(role, state, low, high, occupation, source,
+                    label="Market Range",
+                    description="Middle 50% of annual pay",
+                    resume_score=None):
     """Render the card and return PNG bytes."""
     image = Image.new("RGB", (WIDTH, HEIGHT), BACKGROUND)
     draw = ImageDraw.Draw(image)
@@ -48,7 +51,7 @@ def make_share_card(role, state, low, high, occupation, source, resume_score=Non
 
     draw.text(
         (MARGIN, 64),
-        f"MARKET RANGE · {state.upper()}",
+        f"{label.upper()} · {state.upper()}",
         font=_font(30),
         fill=ACCENT
     )
@@ -67,8 +70,8 @@ def make_share_card(role, state, low, high, occupation, source, resume_score=Non
     )
     draw.text(
         (MARGIN, 385),
-        "Middle 50% of annual pay",
-        font=_font(34),
+        description,
+        font=_fit(draw, description, 34, text_width),
         fill=MUTED
     )
 
