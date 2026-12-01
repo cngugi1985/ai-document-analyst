@@ -1,4 +1,5 @@
 import hashlib
+import math
 
 from wages import get_compensation_intelligence
 from cost_of_living import get_roi_salary
@@ -17,49 +18,69 @@ import ai_service
 from pdf_processor import extract_text_from_pdf
 
 
-def resume_score_chart(score):
-    """Donut chart: the filled slice is the score, the rest is the gap to 10."""
+GAUGE_TRACK = "#94a3b8"
+
+
+def gauge_color(score):
+    """Red, amber or green, like the zones on a dial."""
+    if score < 5:
+        return "#e5484d"
+    if score < 7:
+        return "#f5a524"
+    return "#30a46c"
+
+
+def score_gauge(score, label, size=220, tooltip=None):
+    """Speedometer-style half dial for a 0-10 score."""
+    radius = size / 2 - 6
+    thickness = radius * 0.22
+    center = {"x": alt.value(size / 2), "y": alt.value(radius + 6)}
+    arc = {"outerRadius": radius, "innerRadius": radius - thickness,
+           "cornerRadius": thickness / 2}
+
+    # Angles in radians: -pi/2 is the dial's left end, pi/2 its right end.
+    end = -math.pi / 2 + math.pi * score / 10
     data = pd.DataFrame({
-        "part": ["Score", "Room to improve"],
-        "value": [score, 10 - score],
+        "start": [-math.pi / 2, -math.pi / 2],
+        "end": [math.pi / 2, end],
+        "layer": ["track", "value"],
+        "Score": [f"{score:g}/10"] * 2,
+        "Detail": [tooltip or ""] * 2,
     })
 
-    ring = alt.Chart(data).mark_arc(
-        innerRadius=70,
-        outerRadius=100,
-        cornerRadius=4,
-        padAngle=0.02
+    base = alt.Chart(data)
+    tooltips = ["Score:N"] + (["Detail:N"] if tooltip else [])
+
+    track = base.transform_filter("datum.layer == 'track'").mark_arc(
+        color=GAUGE_TRACK, opacity=0.25, **arc
     ).encode(
-        theta=alt.Theta("value:Q", stack=True),
-        color=alt.Color(
-            "part:N",
-            scale=alt.Scale(
-                domain=["Score", "Room to improve"],
-                range=["#257de0", "#c9dcf3"]
-            ),
-            legend=None
-        ),
-        order=alt.Order("order:Q"),
-        tooltip=[
-            alt.Tooltip("part:N", title=""),
-            alt.Tooltip("value:Q", title="Points", format=".1f")
-        ]
-    ).transform_calculate(
-        order="datum.part == 'Score' ? 0 : 1"
+        theta=alt.Theta("start:Q", scale=None),
+        theta2="end:Q",
+        tooltip=tooltips,
+        **center
     )
 
-    label = alt.Chart(
-        pd.DataFrame({"text": [f"{score:g}/10"]})
-    ).mark_text(
-        fontSize=32,
-        fontWeight="bold"
-    ).encode(text="text:N")
-
-    return (ring + label).properties(
-        width=220,
-        height=220,
-        title="Resume Score"
+    fill = base.transform_filter("datum.layer == 'value'").mark_arc(
+        color=gauge_color(score), **arc
+    ).encode(
+        theta=alt.Theta("start:Q", scale=None),
+        theta2="end:Q",
+        tooltip=tooltips,
+        **center
     )
+
+    number = alt.Chart(pd.DataFrame({"t": [f"{score:g}"]})).mark_text(
+        fontSize=size * 0.2, fontWeight="bold", baseline="bottom"
+    ).encode(text="t:N", **center)
+
+    caption = alt.Chart(pd.DataFrame({"t": [label]})).mark_text(
+        fontSize=max(size * 0.07, 12), baseline="top", dy=6, opacity=0.7
+    ).encode(text="t:N", **center)
+
+    return (track + fill + number + caption).properties(
+        width=size,
+        height=radius + 6 + size * 0.14
+    ).configure_view(strokeWidth=0)
 st.set_page_config(
     page_title="CareerIQ",
     layout="wide"
@@ -119,10 +140,11 @@ if uploaded_file:
         if cert.strip()
     ][:2]
 
-    market_tab, dashboard_tab, cert_tab = st.tabs(
+    market_tab, dashboard_tab, improvements_tab, cert_tab = st.tabs(
     [
         "📈 Market Intelligence",
         "📊 Dashboard",
+        "✅ Improvements",
         "🎓 Certifications"
     ]
 )
@@ -133,22 +155,36 @@ if uploaded_file:
     with dashboard_tab:
 
         if resume_score is not None:
-            st.altair_chart(
-                resume_score_chart(resume_score["overall"]),
-                width="content"
-            )
-
-            st.subheader("📋 Score Breakdown")
-
-            for part in resume_score["criteria"]:
-                st.markdown(
-                    f"**{part['name']}: {part['score']}/10** — "
-                    f"{part['reason']}"
+            _, center, _ = st.columns([1, 1, 1])
+            with center:
+                st.altair_chart(
+                    score_gauge(resume_score["overall"], "OVERALL", size=300),
+                    width="content"
                 )
+
+            for column, part in zip(
+                st.columns(len(resume_score["criteria"])),
+                resume_score["criteria"]
+            ):
+                with column:
+                    st.altair_chart(
+                        score_gauge(
+                            part["score"],
+                            # "Impact and metrics" -> "IMPACT"
+                            part["name"].split()[0].upper(),
+                            size=170,
+                            tooltip=part["reason"]
+                        ),
+                        width="content"
+                    )
         else:
             st.warning("Couldn't score this resume. Please try again.")
 
-        st.divider()
+    # =========================
+    # IMPROVEMENTS
+    # =========================
+
+    with improvements_tab:
 
         st.subheader("✅ Resume Improvements")
 
