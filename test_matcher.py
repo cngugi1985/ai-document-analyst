@@ -1,5 +1,5 @@
 from wages import (
-    match_occupation
+    find_matching_occupation
 )
 
 roles = [
@@ -15,7 +15,7 @@ for role in roles:
     print(role)
 
     print(
-        match_occupation(role)
+        find_matching_occupation(role)
     )
 
     print("-" * 40)
