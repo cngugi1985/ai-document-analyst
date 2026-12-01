@@ -8,6 +8,8 @@ from difflib import get_close_matches
 
 import pandas as pd
 
+BLS_SOURCE = "U.S. Bureau of Labor Statistics, OEWS May 2025"
+
 # Load and normalize the wage data once.
 df = pd.read_csv(
     "wagedex-state-wages.csv",
@@ -28,6 +30,8 @@ OCCUPATION_MAPPING = {
     "QMS Manager": "Industrial Production Managers",
     "Operations Manager": "General and Operations Managers",
     "Business Analyst": "Management Analysts",
+    # O*NET classifies data and BI analysts under SOC 15-2051.
+    "Data Analyst": "Data Scientists",
     "Supply Chain Manager": "Logisticians",
     "Teaching Assistant": "Teaching Assistants, Postsecondary",
 }
@@ -89,7 +93,9 @@ def get_real_compensation(occupation, state):
     return {
         "occupation": row["occ_title"],
         "state": row["state"],
-        "median_wage": row["median_annual_wage"]
+        "median_wage": row["median_annual_wage"],
+        "pct25_wage": row["pct25_annual_wage"],
+        "pct75_wage": row["pct75_annual_wage"]
     }
 
 
@@ -113,5 +119,8 @@ def get_compensation_intelligence(job_title, state):
         "occupation": occupation,
         "state": state,
         "state_compensation": int(result["median_wage"]),
-        "source": "BLS"
+        # Middle 50% of pay: 25th to 75th percentile.
+        "range_low": int(result["pct25_wage"]),
+        "range_high": int(result["pct75_wage"]),
+        "source": BLS_SOURCE
     }
