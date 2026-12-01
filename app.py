@@ -1,6 +1,9 @@
+import hashlib
+
 from wages import get_compensation_intelligence
 from cost_of_living import get_roi_salary
 from taxes import get_tax_breakdown
+from share_card import format_range, make_share_card
 from states import US_STATES
 
 import altair as alt
@@ -86,13 +89,28 @@ st.caption("🔒 Your resume is analyzed by AI and never saved by this app.")
 if uploaded_file:
     text, _ = extract_text_from_pdf(uploaded_file)
 
-    with st.spinner("Analyzing resume..."):
-        resume_score = ai_service.generate_resume_score(text)
-        improvements = ai_service.generate_improvements(text)
-        recommended_certifications = (
-            ai_service.generate_recommended_certifications(text)
-        )
-        current_role = ai_service.extract_current_role(text)
+    # Widgets rerun the whole script; keep this session's analysis so changing
+    # a state or share option doesn't call the AI again. Session state lives
+    # only as long as the browser session, in line with the privacy note.
+    resume_key = hashlib.sha256(text.encode()).hexdigest()
+
+    if st.session_state.get("resume_key") != resume_key:
+        with st.spinner("Analyzing resume..."):
+            st.session_state["analysis"] = {
+                "resume_score": ai_service.generate_resume_score(text),
+                "improvements": ai_service.generate_improvements(text),
+                "recommended_certifications": (
+                    ai_service.generate_recommended_certifications(text)
+                ),
+                "current_role": ai_service.extract_current_role(text),
+            }
+            st.session_state["resume_key"] = resume_key
+
+    analysis = st.session_state["analysis"]
+    resume_score = analysis["resume_score"]
+    improvements = analysis["improvements"]
+    recommended_certifications = analysis["recommended_certifications"]
+    current_role = analysis["current_role"]
 
     
     certifications = [
@@ -227,12 +245,21 @@ if uploaded_file:
 
                     if data and roi is not None:
                         st.metric(
+                            "📊 Market Range",
+                            format_range(data["range_low"], data["range_high"]),
+                            help="Middle 50% of annual pay (25th to 75th percentile). "
+                                 f"Source: {data['source']}, {data['occupation']}, {state}."
+                        )
+
+                        st.metric(
                             "💰 Real Income",
-                            f"${roi:,}"
+                            f"${roi:,}",
+                            help="Median wage after federal, payroll and state taxes, "
+                                 "adjusted for the state's cost of living."
                         )
 
                         st.caption(
-                            f"Annual Wage: ${data['state_compensation']:,}  \n"
+                            f"Median Annual Wage: ${data['state_compensation']:,}  \n"
                             f"Federal Income Tax: −${taxes['federal_income_tax']:,}  \n"
                             f"Social Security & Medicare: −${taxes['payroll_tax']:,}  \n"
                             f"State Income Tax: −${taxes['state_income_tax']:,}  \n"
@@ -243,8 +270,62 @@ if uploaded_file:
 
             st.divider()
 
-        st.write(current_role)
-        
+        matched = next((data for data in market_data if data), None)
+
+        if matched:
+            st.caption(
+                f"Role from your resume: **{current_role}** · "
+                f"Matched BLS occupation: **{matched['occupation']}**"
+            )
+
+        # =========================
+        # SHARE CARD
+        # =========================
+
+        shareable_states = [
+            state for state, data in zip(selected_states, market_data) if data
+        ]
+
+        if shareable_states:
+            st.subheader("📤 Share Your Market Range")
+
+            share_state = st.selectbox("State", shareable_states)
+            include_score = resume_score is not None and st.checkbox(
+                "Include my resume score",
+                value=False,
+                help="Off by default so the card shows only public market data."
+            )
+
+            share_data = market_data[selected_states.index(share_state)]
+
+            card = make_share_card(
+                role=current_role,
+                state=share_state,
+                low=share_data["range_low"],
+                high=share_data["range_high"],
+                occupation=share_data["occupation"],
+                source=share_data["source"],
+                resume_score=resume_score["overall"] if include_score else None
+            )
+
+            st.image(card)
+
+            st.download_button(
+                "Download card (PNG)",
+                card,
+                file_name=f"market-range-{share_state.lower().replace(' ', '-')}.png",
+                mime="image/png"
+            )
+
+            st.text_input(
+                "Caption to post",
+                f"Market range for {current_role} in {share_state}: "
+                f"{format_range(share_data['range_low'], share_data['range_high'])} "
+                f"(middle 50% of pay, {share_data['source']})."
+            )
+
+            st.divider()
+
         st.caption(
             "Data Sources: U.S. Bureau of Labor Statistics (OEWS), U.S. Bureau of Economic Analysis (Regional Price Parities), IRS and Tax Foundation (2026 tax rates)"
         )
