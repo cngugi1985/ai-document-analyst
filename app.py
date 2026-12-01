@@ -1,6 +1,6 @@
 import hashlib
 
-from wages import get_compensation_intelligence
+from wages import get_compensation_intelligence, match_occupation
 from cost_of_living import get_roi_salary
 from taxes import get_tax_breakdown
 from share_card import format_range, make_share_card
@@ -186,6 +186,13 @@ if uploaded_file:
                         index=default_state_indexes[i]
                     )
                 )
+
+        if match_occupation(current_role) is None:
+            st.info(
+                f"We couldn't confidently match \"{current_role}\" to a U.S. "
+                "Bureau of Labor Statistics job category, so no pay figures "
+                "are shown rather than a guess."
+            )
 
         market_data = [
             get_compensation_intelligence(current_role, state)

@@ -20,7 +20,8 @@ df = df.dropna(subset=["occ_title", "state"])
 df["occ_title"] = df["occ_title"].astype(str).str.strip()
 df["state"] = df["state"].astype(str).str.strip()
 
-# Resume job titles -> BLS occupation names, checked before fuzzy matching.
+# Resume job titles whose BLS occupation has a different name. A title
+# matches when it contains the phrase as whole words; longer phrases win.
 OCCUPATION_MAPPING = {
     "Quality Engineer": "Industrial Engineers",
     "Manufacturing Engineer": "Industrial Engineers",
@@ -33,16 +34,111 @@ OCCUPATION_MAPPING = {
     "Business Analyst": "Management Analysts",
     # O*NET classifies data and BI analysts under SOC 15-2051.
     "Data Analyst": "Data Scientists",
+    "Business Intelligence Analyst": "Data Scientists",
     "Supply Chain Manager": "Logisticians",
     "Teaching Assistant": "Teaching Assistants, Postsecondary",
+    "Software Engineer": "Software Developers",
+    "Backend Developer": "Software Developers",
+    "Back-End Developer": "Software Developers",
+    "Full Stack Developer": "Software Developers",
+    "Full-Stack Developer": "Software Developers",
+    "Frontend Developer": "Web Developers",
+    "Front-End Developer": "Web Developers",
+    "QA Engineer": "Software Quality Assurance Analysts and Testers",
+    "Software Tester": "Software Quality Assurance Analysts and Testers",
+    "Financial Analyst": "Financial and Investment Analysts",
+    "Marketing Coordinator": "Market Research Analysts and Marketing Specialists",
+    "HR Generalist": "Human Resources Specialists",
+    "HR Specialist": "Human Resources Specialists",
+    "Recruiter": "Human Resources Specialists",
+    "Cybersecurity Analyst": "Information Security Analysts",
+    "Security Analyst": "Information Security Analysts",
+    "Network Administrator": "Network and Computer Systems Administrators",
+    "Systems Administrator": "Network and Computer Systems Administrators",
+    "IT Support Specialist": "Computer User Support Specialists",
+    "Help Desk Technician": "Computer User Support Specialists",
+    "High School Teacher": "Secondary School Teachers, Except Special and Career/Technical Education",
+    "Middle School Teacher": "Middle School Teachers, Except Special and Career/Technical Education",
+    "Elementary School Teacher": "Elementary School Teachers, Except Special Education",
+    "Elementary Teacher": "Elementary School Teachers, Except Special Education",
+    "Truck Driver": "Heavy and Tractor-Trailer Truck Drivers",
+    "Barista": "Fast Food and Counter Workers",
+    "Administrative Assistant": "Secretaries and Administrative Assistants, Except Legal, Medical, and Executive",
 }
+
+# Words that describe level or seniority rather than the occupation.
+LEVEL_WORDS = {
+    "junior", "jr", "senior", "sr", "lead", "principal", "staff",
+    "intern", "trainee", "entry", "level", "associate",
+    "i", "ii", "iii", "iv", "1", "2", "3",
+}
+
+# Names a BLS occupation yields that are too broad to match on their own
+# ("Agents and Business Managers of Artists...", "Securities, Commodities...").
+TOO_GENERIC = {"agent", "security"}
+
+# How close a title must be to a BLS name to count as a typo of it.
+TYPO_CUTOFF = 0.9
+
+
+def _singular(word):
+    if word.endswith("ies"):
+        return word[:-3] + "y"
+    if word.endswith(("ches", "shes", "sses", "xes")):
+        return word[:-2]
+    if word.endswith("s") and not word.endswith(("ss", "us")):
+        return word[:-1]
+    return word
+
+
+def _normalize(text, drop_level_words=False):
+    """'Senior Data Analysts' -> 'data analyst' (lowercase, singular)."""
+    words = re.findall(r"[a-z0-9]+", text.lower())
+    if drop_level_words:
+        words = [w for w in words if w not in LEVEL_WORDS]
+    return " ".join(_singular(w) for w in words)
+
+
+def _name_variants(occupation):
+    """
+    Plain job names a BLS occupation covers, e.g.
+    'Accountants and Auditors' -> accountant, auditor;
+    'Financial and Investment Analysts' -> ..., financial analyst.
+    """
+    main = occupation.split(",")[0]
+    parts = [p.strip() for p in main.split(" and ")]
+
+    # A lone word is a job name only when BLS uses it as a plural noun
+    # ("Accountants", "Chefs"), not a modifier ("Advertising and ...",
+    # "Art, Drama, and Music Teachers").
+    variants = {
+        _normalize(p) for p in parts
+        if " " in p or p.endswith("s")
+    }
+
+    # "X and Y Zs": X shares the trailing noun with Y.
+    if len(parts) == 2 and " " not in parts[0] and " " in parts[1]:
+        rest = parts[1].split()
+        variants.add(_normalize(f"{parts[0]} {rest[-1]}"))
+        variants.add(_normalize(f"{parts[0]} {' '.join(rest[1:])}"))
+
+    # "W X and Ys": W also modifies Y ("Nursing Instructors and Teachers"
+    # is nursing teachers, not all teachers).
+    if len(parts) == 2 and " " in parts[0] and " " not in parts[1]:
+        modifiers = parts[0].split()[:-1]
+        variants.discard(_normalize(parts[1]))
+        variants.add(_normalize(" ".join(modifiers + [parts[1]])))
+
+    return variants
 
 
 def get_bls_occupation(job_title):
     """Return the mapped BLS occupation if a known title appears in job_title."""
-    for title, occupation in OCCUPATION_MAPPING.items():
-        if title.lower() in job_title.lower():
-            return occupation
+    title = f" {_normalize(job_title)} "
+
+    for phrase in sorted(OCCUPATION_MAPPING, key=len, reverse=True):
+        if f" {_normalize(phrase)} " in title:
+            return OCCUPATION_MAPPING[phrase]
 
     return None
 
@@ -55,19 +151,57 @@ def get_all_occupations():
     )
 
 
+def _build_variants():
+    """
+    Plain job name -> BLS occupation. Skips "All Other" catch-alls, and drops
+    names that fit more than one occupation (e.g. "sales representative"),
+    since picking one would be a guess.
+    """
+    owners = {}
+    for occupation in get_all_occupations():
+        if "all other" in occupation.lower():
+            continue
+        for variant in _name_variants(occupation) - TOO_GENERIC:
+            owners.setdefault(variant, set()).add(occupation)
+
+    return {
+        variant: occupations.pop()
+        for variant, occupations in owners.items()
+        if len(occupations) == 1
+    }
+
+
+_VARIANTS = _build_variants()
+
+
 def find_matching_occupation(role):
-    """Fuzzy-match a job title to the closest BLS occupation name."""
-    matches = get_close_matches(
-        role,
-        get_all_occupations(),
-        n=1,
-        cutoff=0.3
-    )
+    """
+    Match a job title to a BLS occupation only when the title (minus level
+    words like Senior or Junior) names that occupation, allowing for small
+    typos. Returns None rather than guess.
+    """
+    title = _normalize(role, drop_level_words=True)
+
+    if not title:
+        return None
+
+    if title in _VARIANTS:
+        return _VARIANTS[title]
+
+    matches = get_close_matches(title, _VARIANTS, n=1, cutoff=TYPO_CUTOFF)
 
     if matches:
-        return matches[0]
+        return _VARIANTS[matches[0]]
 
     return None
+
+
+def match_occupation(job_title):
+    """The BLS occupation for a resume job title, or None if not confident."""
+    return (
+        get_bls_occupation(job_title)
+        or find_matching_occupation(job_title)
+    )
 
 
 def get_real_compensation(occupation, state):
@@ -119,10 +253,7 @@ def is_entry_level(job_title):
 
 def get_compensation_intelligence(job_title, state):
     """Median annual wage for a resume job title in a state, or None."""
-    occupation = (
-        get_bls_occupation(job_title)
-        or find_matching_occupation(job_title)
-    )
+    occupation = match_occupation(job_title)
 
     if not occupation:
         return None
