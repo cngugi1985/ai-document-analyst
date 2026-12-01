@@ -38,7 +38,7 @@ def _fit(draw, text, size, max_width):
     return _font(size)
 
 
-def make_share_card(role, state, low, high, occupation, source,
+def make_share_card(role, state, low, high, source,
                     label="Market Range",
                     description="Middle 50% of annual pay",
                     resume_score=None):
@@ -83,7 +83,7 @@ def make_share_card(role, state, low, high, occupation, source,
             fill=ACCENT
         )
 
-    footer = f"Source: {source} · occupation: {occupation}"
+    footer = f"Source: {source}"
     draw.text(
         (MARGIN, 530),
         footer,

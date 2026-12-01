@@ -248,7 +248,7 @@ if uploaded_file:
                             f"📊 {data['range_label']}",
                             format_range(data["range_low"], data["range_high"]),
                             help=f"{data['range_description']} ({data['range_percentiles']}). "
-                                 f"Source: {data['source']}, {data['occupation']}, {state}."
+                                 f"Source: {data['source']}."
                         )
 
                         st.metric(
@@ -269,14 +269,6 @@ if uploaded_file:
                         st.caption("No wage data for this role in this state.")
 
             st.divider()
-
-        matched = next((data for data in market_data if data), None)
-
-        if matched:
-            st.caption(
-                f"Role from your resume: **{current_role}** · "
-                f"Matched BLS occupation: **{matched['occupation']}**"
-            )
 
         # =========================
         # SHARE CARD
@@ -303,7 +295,6 @@ if uploaded_file:
                 state=share_state,
                 low=share_data["range_low"],
                 high=share_data["range_high"],
-                occupation=share_data["occupation"],
                 source=share_data["source"],
                 label=share_data["range_label"],
                 description=f"{share_data['range_description']} "
