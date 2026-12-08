@@ -6,6 +6,7 @@ Source: U.S. Bureau of Labor Statistics (OEWS), via wagedex-state-wages.csv.
 
 import re
 from difflib import get_close_matches
+from functools import lru_cache
 
 import pandas as pd
 
@@ -55,11 +56,28 @@ def get_all_occupations():
     )
 
 
+@lru_cache(maxsize=512)
 def find_matching_occupation(role):
-    """Fuzzy-match a job title to the closest BLS occupation name."""
+    """Match a job title to a BLS occupation name.
+
+    Asks the AI model first, since it understands what a job does
+    ("Talent Manager" is HR work, not sales). Returns None when the model
+    says the title isn't a recognizable job. Only if the model can't be
+    reached or gives an unusable answer does it fall back to spelling
+    similarity, so the user still gets pay figures.
+    """
+    occupations = get_all_occupations()
+
+    try:
+        # Imported here so wages.py still loads without an API key.
+        from ai_service import match_occupation
+        return match_occupation(role, occupations)
+    except Exception as error:
+        print(f"AI OCCUPATION MATCH FAILED: {error}")
+
     matches = get_close_matches(
         role,
-        get_all_occupations(),
+        occupations,
         n=1,
         cutoff=0.3
     )
