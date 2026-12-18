@@ -115,7 +115,8 @@ def get_real_compensation(occupation, state):
         "median_wage": row["median_annual_wage"],
         "pct10_wage": row["pct10_annual_wage"],
         "pct25_wage": row["pct25_annual_wage"],
-        "pct75_wage": row["pct75_annual_wage"]
+        "pct75_wage": row["pct75_annual_wage"],
+        "pct90_wage": row["pct90_annual_wage"]
     }
 
 
@@ -131,8 +132,38 @@ ENTRY_LEVEL_PATTERN = re.compile(
 )
 
 
+# Titles that signal a senior role within an occupation. "Staff" counts
+# only in technical titles (Staff Engineer), not Staff Accountant. Manager
+# isn't here: the occupation match already handles manager roles.
+SENIOR_PATTERN = re.compile(
+    r"\b(senior|sr\.?|lead|principal|director|head of|"
+    r"vice president|vp|svp|evp|chief)\b"
+    r"|\bstaff\s+(\w+\s+)?(engineer|scientist|developer|architect|designer)\b"
+    r"|\b(iii|iv|3|4)\s*$",
+    re.IGNORECASE
+)
+
+
 def is_entry_level(job_title):
     return bool(ENTRY_LEVEL_PATTERN.search(job_title))
+
+
+def is_senior(job_title):
+    return bool(SENIOR_PATTERN.search(job_title))
+
+
+def get_seniority(job_title):
+    """Return "senior", "entry" or "mid" for a job title.
+
+    Senior is checked first so "Senior Associate" isn't read as entry level.
+    """
+    if is_senior(job_title):
+        return "senior"
+
+    if is_entry_level(job_title):
+        return "entry"
+
+    return "mid"
 
 
 def get_compensation_intelligence(job_title, state):
@@ -150,15 +181,31 @@ def get_compensation_intelligence(job_title, state):
     if not result:
         return None
 
-    # BLS has no pay-by-experience data, so early-career titles get the
-    # lower half of the occupation's pay (10th to 50th percentile) instead
-    # of the middle 50%.
-    if is_entry_level(job_title) and not pd.isna(result["pct10_wage"]):
+    # BLS has no pay-by-experience data, so the title's seniority picks
+    # which part of the occupation's pay to show: the lower half for
+    # early-career titles, the upper half for senior ones, and the middle
+    # 50% otherwise.
+    seniority = get_seniority(job_title)
+
+    if seniority == "entry" and not pd.isna(result["pct10_wage"]):
         range_low = result["pct10_wage"]
         range_high = result["median_wage"]
         range_label = "Entry-Level Range"
         range_description = "Lower half of annual pay"
         range_percentiles = "10th to 50th percentile"
+    elif seniority == "senior" and not pd.isna(result["pct75_wage"]):
+        range_low = result["median_wage"]
+        range_label = "Senior-Level Range"
+        range_description = "Upper half of annual pay"
+
+        # BLS leaves the 90th percentile blank for a few very high-paid
+        # occupations; stop at the 75th percentile there.
+        if not pd.isna(result["pct90_wage"]):
+            range_high = result["pct90_wage"]
+            range_percentiles = "50th to 90th percentile"
+        else:
+            range_high = result["pct75_wage"]
+            range_percentiles = "50th to 75th percentile"
     else:
         range_low = result["pct25_wage"]
         range_high = result["pct75_wage"]
