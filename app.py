@@ -242,6 +242,21 @@ if uploaded_file:
             for state, taxes in zip(selected_states, tax_breakdowns)
         ]
 
+        def real_income(wage, state):
+            """After-tax wage in national-average dollars, or None."""
+            taxes = get_tax_breakdown(wage, state)
+            return get_roi_salary(taxes["take_home"], state) if taxes else None
+
+        # The pay range, run through the same taxes and cost of living.
+        # The median-based figure above still decides the ranking.
+        real_ranges = []
+        for state, data in zip(selected_states, market_data):
+            low = real_income(data["range_low"], state) if data else None
+            high = real_income(data["range_high"], state) if data else None
+            real_ranges.append(
+                (low, high) if low is not None and high is not None else None
+            )
+
         roi_ranking = sorted(
             (
                 (state, roi)
@@ -262,17 +277,25 @@ if uploaded_file:
             }
 
             best_state, best_roi = roi_ranking[0]
-
-            st.success(
-                f"🏆 Best Value: {best_state} delivers the strongest purchasing power at ${best_roi:,} after taxes and cost-of-living adjustment."
+            best_range = real_ranges[selected_states.index(best_state)]
+            best_value = (
+                f"{format_range(*best_range)} (median ${best_roi:,})"
+                if best_range else f"${best_roi:,}"
             )
 
-            for column, state, data, taxes, roi in zip(
+            st.success(
+                f"🏆 Best Value: {best_state} delivers the strongest purchasing "
+                f"power of the states you selected, at {best_value} after taxes "
+                f"and cost-of-living adjustment."
+            )
+
+            for column, state, data, taxes, roi, real_range in zip(
                 st.columns(3),
                 selected_states,
                 market_data,
                 tax_breakdowns,
-                roi_values
+                roi_values,
+                real_ranges
             ):
                 with column:
                     st.markdown(
@@ -289,9 +312,10 @@ if uploaded_file:
 
                         st.metric(
                             "💰 Real Income",
-                            f"${roi:,}",
-                            help="Median wage after federal, payroll and state taxes, "
-                                 "adjusted for the state's cost of living."
+                            format_range(*real_range) if real_range else f"${roi:,}",
+                            help=f"The {data['range_label'].lower()} after federal, "
+                                 f"payroll and state taxes, adjusted for the state's "
+                                 f"cost of living. Median: ${roi:,} (used for ranking)."
                         )
 
                         st.caption(
