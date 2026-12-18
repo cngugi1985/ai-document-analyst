@@ -21,6 +21,11 @@ from pdf_processor import extract_text_from_pdf
 GAUGE_TRACK = "#94a3b8"
 
 
+def md_dollars(text):
+    """Escape $ so Streamlit's markdown shows it instead of starting math."""
+    return text.replace("$", "\\$")
+
+
 def gauge_color(score):
     """Red, amber or green, like the zones on a dial."""
     if score < 5:
@@ -284,9 +289,11 @@ if uploaded_file:
             )
 
             st.success(
-                f"🏆 Best Value: {best_state} delivers the strongest purchasing "
-                f"power of the states you selected, at {best_value} after taxes "
-                f"and cost-of-living adjustment."
+                md_dollars(
+                    f"🏆 Best Value: {best_state} delivers the strongest purchasing "
+                    f"power of the states you selected, at {best_value} after taxes "
+                    f"and cost-of-living adjustment."
+                )
             )
 
             for column, state, data, taxes, roi, real_range in zip(
@@ -318,13 +325,13 @@ if uploaded_file:
                                  f"cost of living. Median: ${roi:,} (used for ranking)."
                         )
 
-                        st.caption(
+                        st.caption(md_dollars(
                             f"Median Annual Wage: ${data['state_compensation']:,}  \n"
                             f"Federal Income Tax: −${taxes['federal_income_tax']:,}  \n"
                             f"Social Security & Medicare: −${taxes['payroll_tax']:,}  \n"
                             f"State Income Tax: −${taxes['state_income_tax']:,}  \n"
                             f"Take-Home Pay: ${taxes['take_home']:,}"
-                        )
+                        ))
                     else:
                         st.caption("No wage data for this role in this state.")
 
